@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta property="og:title" content="Vita Bricks — 3D Carton Collection">
+<meta property="og:description" content="Rotate and rebuild seven Vita and Vitasoy cartons, one brick at a time.">
+<title>Vita Bricks — 3D Carton Collection</title>
+<meta name="description" content="Spin seven 250 ml Vita and Vitasoy cartons built from toy bricks. Switch flavours to watch the pieces fly apart and snap together.">
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark;
+  --yellow:#ffce3c;
+  --accent:var(--yellow);
+  --thumb:clamp(56px,8.8vh,86px);
+  --gap:clamp(8px,1.35vh,15px);
+  --edge:clamp(18px,3.3vh,38px);
+  --stroke:rgba(216,228,255,.16);
+  font: 600 16px/1.2 ui-rounded, "SF Pro Rounded","Arial Rounded MT Bold","Trebuchet MS", system-ui,sans-serif;
+  color:#f9f9fd;
+  -webkit-font-smoothing:antialiased;
+  user-select:none; -webkit-user-select:none;
+}
+html,body {margin:0; width:100%; height:100%; overflow:hidden; overscroll-behavior:none}
+body {background:#0c0e15 radial-gradient(ellipse 66% 72% at 50% 39%,#2e374b 0%,#1d2332 40%,#121620 72%,#0b0e15 100%)}
+#stage {position:absolute;z-index:0;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+#stage:active {cursor:grabbing}
+#shade {position:absolute;z-index:0;inset:0;pointer-events:none;opacity:0;transition:opacity .22s;
+ background:linear-gradient(to bottom,#0b0e15ed 0%,#0b0e15a6 8%,transparent 21%),
+ linear-gradient(to top,#0b0e15 0%,#0b0e15ca var(--panel),transparent calc(var(--panel) + 12vh))}
+.closeup #shade {opacity:1}
+main,section {height:100%;width:100%}
+.wrap {position:relative;z-index:1;margin-inline:auto;width:90%;height:100%;pointer-events:none}
+header, .brand,.actions,button,.picker,nav,.hints,.hints span {display:flex;align-items:center}
+header {position:fixed;top:0;left:0;width:100%;justify-content:space-between;pointer-events:none;
+ padding:max(env(safe-area-inset-top),var(--edge)) clamp(22px,5vw,92px)}
+.brand {font-size:clamp(21px,2.8vh,28px);letter-spacing:-.04em;font-weight:820; gap:11px}
+#mark {width:1.66em;height:1.66em;filter:drop-shadow(0 3px 4px #0004)}
+.actions {gap:12px}
+button {pointer-events:auto;justify-content:center; padding:0;color:inherit;font:inherit;cursor:pointer;
+ background:linear-gradient(150deg,#ffffff0f,#ffffff07);border:1px solid var(--stroke);border-radius:99px;
+ -webkit-tap-highlight-color:transparent;transition:background-color .2s,border-color .2s,transform .2s,box-shadow .25s}
+button:focus-visible { outline:3px solid white;outline-offset:4px }
+button svg,.hints svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.round {width:46px;height:46px}
+#lineup {gap:9px;height:46px;font-size:16px;font-weight:690;padding:0 20px 0 17px}
+#lineup[aria-pressed=true] {background:var(--yellow);border-color:transparent;color:#17150d}
+#pause svg {width:19px;height:19px;fill:currentColor;stroke-width:1.5}
+#pause[aria-pressed=false] .play,#pause[aria-pressed=true] .pause {display:none}
+.panel {position:fixed;left:0;bottom:max(env(safe-area-inset-bottom),var(--edge));width:100%;display:grid;
+ justify-items:center;gap:clamp(15px,2.85vh,36px);pointer-events:none}
+.picker {gap:clamp(20px,2.45vw,40px)}
+.picker button {width:44px;height:44px;color:#e5e8f3}
+.picker svg {width:20px;height:20px;stroke-width:2.2}
+h1 {margin:0;font-size:clamp(24px,3.6vh,40px);font-weight:760;letter-spacing:-.03em;text-align:center}
+nav {gap:var(--gap)}
+nav button {width:var(--thumb);height:calc(1.14 * var(--thumb));border-radius:calc(.205 * var(--thumb));
+ background:linear-gradient(145deg,#ffffff11,#ffffff06),#191e29;position:relative;box-shadow:0 5px 10px #0002;
+ border-color:#ffffff19}
+nav button[aria-pressed=true] {border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent),0 0 24px color-mix(in srgb,var(--accent) 13%,transparent);background-color:color-mix(in srgb,var(--accent) 13%,#191e29)}
+nav canvas {height:88%;width:auto;pointer-events:none;filter:drop-shadow(1px 4px 4px #0006);transition:transform .26s}
+.hints {font:500 13px system-ui,sans-serif;color:#abb2c3;letter-spacing:.006em;gap:22px}
+.hints span {gap:7px}
+.hints span+span:before {content:'';width:3px;height:3px;border-radius:50%;background:#707586;margin-right:15px}
+.hints svg {width:18px;height:18px;stroke-width:1.7}
+.hints .touch {display:none}
+#poster {position:fixed;height:min(56vh,137vw);width:auto;left:50%;top:43%;transform:translate(-50%,-50%)}
+#message {position:fixed;left:0;top:74%;text-align:center;width:100%;padding:20px 5vw;pointer-events:none}
+body.unavailable :is(.panel,.actions,#stage,#mark) {display:none}
+@media(hover:hover){
+ button:hover {transform:translateY(-2px);background-color:#ffffff17;border-color:#ffffff55}
+ nav button:hover canvas {transform:scale(1.065)}
+}
+button:active {transform:scale(.94)}
+@media(max-width:760px) {
+ :root {--gap:clamp(4px,1.3vw,8px);--thumb:min(11.9vw,68px);--edge:24px}
+ .picker {gap:1.1vw;width:94%;justify-content:space-between;max-width:490px}
+ h1 {font-size:clamp(16px,5.2vw,26px)}
+ .round,.picker button,#lineup {height:44px;min-width:44px;width:44px}
+ #lineup {width:auto;gap:6px;font-size:14px;padding:0 11px}
+ header {padding-inline:4.5vw}
+ .brand {font-size:clamp(17px,5.1vw,20px);gap:7px}
+ .actions {gap:8px}
+ .hints {font-size:12px;gap:12px}
+ .hints span+span:before {margin-right:6px}
+ .hints .keys {display:none}
+}
+@media(pointer:coarse) {
+ .hints .touch {display:inline;font-weight:inherit}
+ .hints .desktop,.hints .keys {display:none}
+}
+@media(max-height:640px) {
+ :root {--edge:14px;--thumb:min(11.5vw,9vh)}
+ .hints {display:none}
+ .brand {font-size:18px}
+ .panel {gap:10px}
+ h1 {font-size:min(5vw,22px)}
+ .picker button {width:42px;height:42px;min-width:42px}
+}
+@media(max-height:480px) and (orientation:landscape) {
+ :root {--thumb:clamp(34px,10vh,46px)}
+ .picker {width:auto;gap:18px}
+ .brand {gap:5px;font-size:16px}
+ header {padding:10px 14px}
+ #lineup,.actions .round {height:36px;min-width:36px}
+ #lineup {font-size:13px;padding:0 10px;gap:4px}
+}
+@media (prefers-reduced-motion:reduce) {* {transition:none!important}}
+</style>
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<main>
+<section aria-label="Vita Bricks">
+<canvas id="stage" aria-label="Interactive brick carton. Drag to rotate, scroll or pinch to zoom."></canvas>
+<div id="shade" aria-hidden="true"></div>
+<div class="wrap">
+<header>
+  <div class="brand"><canvas id="mark" width="144" height="144" aria-hidden="true"></canvas>Vita Bricks</div>
+  <div class="actions">
+    <button id="pause" class="round" aria-label="Pause motion" aria-pressed="false" title="Pause motion">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6 5h3v14H6zM15 5h3v14h-3z"/><path class="play" d="M7 4l12 8-12 8z"/></svg>
+    </button>
+    <button id="lineup" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.6" y="4" width="6.8" height="16" rx="1.3"/><path d="M5.2 7H2.7q-.9 0-.9 1v8q0 1 .9 1h2.5m13.6-10h2.5q.9 0 .9 1v8q0 1-.9 1h-2.5"/></svg>
+      Lineup
+    </button>
+  </div>
+</header>
+<div class="panel">
+  <div class="picker">
+    <button id="previous" class="round" aria-label="Previous flavour" title="Previous flavour (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+    <h1 aria-live="polite">Vita Chrysanthemum Tea</h1>
+    <button id="next" class="round" aria-label="Next flavour" title="Next flavour (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+  </div>
+  <nav aria-label="Choose a flavour"></nav>
+  <div class="hints" aria-hidden="true">
+    <span><svg viewBox="0 0 24 24"><path d="M4 10C6 4 22 5 22 12c0 5-10 7-16 4M2 6l1.5 5L9 9"/></svg>Drag to rotate</span>
+    <span><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg><b class="touch">Pinch to zoom</b><b class="desktop" style="font-weight:inherit">Scroll to zoom</b></span>
+    <span class="keys"><svg viewBox="0 0 24 24"><path d="m5 8-4 4 4 4m-4-4h9m9-4 4 4-4 4m4-4h-9"/></svg>Switch flavour</span>
+  </div>
+</div>
+<div id="message" role="status"></div>
+</div>
+</section>
+</main>
+<script>
+const white='#fffdf4',red='#e51020',green='#128237';
+const flavours=[
+ // name, body, shoulder, lower stripe, base, type, selection colour
+ ['Vita Chrysanthemum Tea','#ffdc17','#ffcb08','#8cc718','#00813a',red,'#ffd044'],
+ ['Vita Lemon Tea','#ffcf00','#ffb600','#f18409','#994008','#007733','#ffb622'],
+ ['Vita Winter Melon','#9bdc73','#6dc557','#37ad74','#00664f','#06583f','#72df9d'],
+ ['Vita Jasmine Green Tea','#e1f49a','#abda50','#97cd26','#398231',red,'#b6dc58'],
+ ['Vitasoy Original','#ffedbf','#ffd883','#f9cd65','#184f9e','#074caa','#ffd490'],
+ ['Vitasoy Chocolate','#ad6750','#88432e','#88462c','#55271f','#fff3d8','#efab87'],
+ ['Vitasoy Malted','#ed944b','#cd6a31','#ffb935','#883a21','#6e2914','#ffab56']
+].map(([name,body,top,band,base,ink,accent])=>({name,body,top,band,base,ink,accent}));
+
+// The label is drawn in half-stud square tiles, from the shoulder down.
+const letters=[
+ 'VV..VV.ii..tt.......',
+ 'VV..VV.....tt.......',
+ 'VV..VV.ii.tttt..aaa.',
+ 'VV..VV.ii..tt.....aa',
+ '.V..V..ii..tt...aaaa',
+ '.VVVV..ii..tt..aa.aa',
+ '..VV...ii..ttt..aaaa'
+];
+const flower=[
+ '......WWWW......',
+ '...WW.WWWW.WW...',
+ '..WWWW.WW.WWWW..',
+ '..WWWW.WW.WWWW..',
+ '...WWWWWWWWWW...',
+ '.WWWWOOOOOOWWWW.',
+ 'WWWWWOGGGGOWWWWW',
+ 'WWWWWOGHGGOWWWWW',
+ '.WWWWOGGGGOWWWW.',
+ '...WWOOOOOOWW...',
+ '..WWWWWWWWWWWW..',
+ '..WWWW.WW.WWWW..',
+ '...WW.WWWW.WW...',
+ '......WWWW......'
+];
+const art=[
+ flower,
+ ['..........LLLLLL','.........LLLLDD.','........LLDDDL..','.......DDDD.....',
+  '....WWWWWWW.....','..WWWGGWGGWWW...','.WWGGHGWGGGGWW..','.WGGWGGWGGWGGW..',
+  'WGGGGWWWWWGGGGW.','WWWWWWWWWWWWWWW.','WGGGGWWWWWGGGGW.','.WGGWGGWGGWGGW..',
+  '.WWGGGGWGGGGWW..','..WWWGGWGGWWW...','....WWWWWWW.....'],
+ ['.........LLL....','.......DDLL.....','....DDDD........','..DDDLLLDD......',
+  '.DDLHLLLDLD.....','DDLHLLLLDLLD....','DLHLLDDDDDDDDD..','DLLLDWWWWWWWWDD.',
+  'DLDDWWWHHHHWWWDD','DLDWWWHHGGHHWWWD','DLDWWWHGGGGHWWWD','.DDWWWHHGGHHWWWD',
+  '..DDWWWHHHHWWWDD','....DDWWWWWWDD..','......DDDDDD....'],
+ ['...........DDDDD','.........DDDLLDD','.......DDDLLLDDD','......DDLLHLLDD.',
+  '.....DDLLHLLDDD.','....DDLLHLLLDD..','....DLLHLLLDD...','...DDDHLLLDD....',
+  '...DDHLLDD...WW.','...DHDDD...WWWW.','..DDD....WWWWWWW','.DD.....WWWGGWWW',
+  'DD........WGGW..','.........WWWWWW.','.........WW..WW.'],
+ ['.........DDDDDD.','........DLLLLD..','..DDDD.DLLLDD...','...DLLDDDDD.....',
+  '....DDDDD.......','......DD..OOOO..','..OOOO...OHHHGO.','.OHHHGO..OHHGGO.',
+  'OHHHGGGO.OGGGGO.','OHHGGGGO..OOOO..','OGGGGGO...OOOO..','.OOOOO..OOHHHGO.',
+  '.......OHHHGGGO.','.......OGGGGGO..','........OOOOO...'],
+ ['..........LLLLD.','........LLLLDD..','.......DDDDD....','....CCCCCCCCCC..',
+  '...CBBBBCCBBBBC.','...CBHHHCBHHHBC.','...CBHHHCBHHHBC.','...CBBBBCCBBBBC.',
+  '...CCCCCCCCCCCC.','..WWBBBBCCBBBBC.','.WWWWWHHCBHHHBC.','WWWWWWWWCBHHHBC.',
+  'WWWWWWWWWWBBBC..','WWWWWWWWWWWW....','WWWWWWWWWWWWWWW.'],
+ ['.......WH.......','.......HH.......','....WW.HH.HH....','....WH.HH.HH..W.',
+  '.WW..HH..HH..WH.','.WHH.HH..HH.HH..','..HH...GG..HH.WW','WW..HH.GG.HH..WH',
+  '.HH.HH.GG...HH..','..HH...GG.HHH...','....HH.GG.HH....','.....HGGGG......',
+  '......GGGG......','.....GG..GG.....','....GG....GG....']
+];
+function design(index) {
+  const f=flavours[index], pixels=new Map();
+  const palette={W:white,O:'#f77a00',G:'#ffbd00',H:'#fff49a',D:'#006333',L:green,C:'#411711',B:'#864128'};
+  if(index===1) Object.assign(palette,{G:'#ffdb03',H:'#fff285'});
+  if(index===2||index===3) Object.assign(palette,{L:'#51b83b',H:'#bfeb68'});
+  if(index===4) Object.assign(palette,{O:'#c57719',H:'#fff4ac',G:'#ffca46'});
+  if(index===5) palette.H='#ad6042';
+  function paint(rows,y,pal,x=(20-rows[0].length)/2) {
+    rows.forEach((line,r)=>[...line].forEach((ch,c)=>{
+      if(ch!=='.')pixels.set((r+y)*20+c+x,pal[ch]||f.ink);
+    }));
+  }
+  paint(letters,3,{});
+  if(index===0) {
+    paint(['LLL..............LLL','DLLLL..........LLLLD','DDDDLLL......LLLDDDD',
+           '.DDDLLLL....LLLLDDD.','..DDDLLLL..LLLLDDD..','...DDDDLLLLLLDDDD...',
+           '.....DDDLLLLDDD.....','.......DDLLDD.......'],20,palette);
+  }
+  if(index>=4){
+    paint(['.SSS..SSS.Y..Y','S....S...S.YY.','.SS..S...S..Y.','...S.S...S..Y.','SSS...SSS...Y.'],11,{S:f.ink,Y:f.ink});
+    paint(art[index],17,palette);
+  } else paint(art[index],index===0?12:13,palette);
+  return pixels;
+}
+
+// A flat tile preview is available even when WebGL or the CDN is unavailable.
+function fallback(reason){
+  document.body.classList.add('unavailable');
+  document.querySelector('#message').textContent=reason;
+  if(document.querySelector('#poster'))return;
+  const c=document.createElement('canvas');
+  c.id='poster';c.width=320;c.height=560;
+  const ctx=c.getContext('2d');
+  const f=flavours[0];
+  const block=(x,y,w,h,color)=>{
+    ctx.fillStyle=color;ctx.fillRect(x,y,w-1,h-1);
+    ctx.fillStyle='#ffffff55';ctx.fillRect(x,y,w-1,2);
+  };
+  block(0,14,320,34,f.top);
+  for(let i=0;i<10;i++)block(i*32+6,5,20,10,f.body);
+  for(let y=0;y<16;y++)for(let x=0;x<5;x++)block(x*64,48+y*32,64,32,y===15?f.base:y===14?f.band:f.body);
+  for(const [k,color] of design(0))block(k%20*16,48+Math.floor(k/20)*16,16,16,color);
+  document.body.append(c);
+}
+const loading=setTimeout(()=>fallback('Loading the 3D collection… Check your connection if this takes a while.'),5000);
+</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+
+const $ = s => document.querySelector(s);
+const V = T.Vector3, Q = T.Quaternion, M = T.Matrix4;
+const {PI,sin,cos,abs,min,max,atan2,sqrt} = Math;
+const {smoothstep: smooth,clamp,lerp} = T.MathUtils;
+const axisX=new V(1,0,0),axisY=new V(0,1,0),axisZ=new V(0,0,1);
+const turn=(axis,a)=>new Q().setFromAxisAngle(axis,a);
+
+const rand=(a,b)=>a+Math.random()*(b-a);
+const canvas=$('#stage');
+let renderer;
+try {
+  renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
+} catch(err) {
+  clearTimeout(loading);
+  fallback('This 3D collection needs WebGL 2. Enable hardware acceleration and reload.');
+  throw err;
+}
+renderer.debug.onShaderError=()=>{
+  clearTimeout(loading);
+  fallback('The 3D shaders could not start on this device.');
+  throw new Error('Shader compilation failed');
+};
+const scene=new T.Scene(), camera=new T.PerspectiveCamera(30,1,.2,350);
+const root=new T.Group();
+scene.add(root);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true;
+controls.enablePan=false;
+controls.zoomSpeed=.83;
+controls.rotateSpeed=.76;
+controls.dampingFactor=.105;
+
+// Studio lighting stays in view space as the camera orbits. Local coordinates
+// supply a narrow occlusion strip at joints without a screen-space AO pass.
+function plastic(clear=false,block=false) {
+  return new T.ShaderMaterial({
+    transparent:clear,depthWrite:!clear,defines:block?{BLOCK:1}:{},
+    uniforms:{alpha:{value:clear?.27:1}},
+    vertexShader:`
+      varying vec3 tint, n, eye, local, extent, world;
+      void main(){
+        tint=instanceColor;
+        mat3 m=mat3(instanceMatrix);
+        vec3 scale=vec3(length(m[0]),length(m[1]),length(m[2]));
+        local=position*scale;
+        world=(instanceMatrix*vec4(position,1.)).xyz;
+        extent=scale*.5;
+        mat4 mv=modelViewMatrix*instanceMatrix;
+        vec4 v=mv*vec4(position,1.);
+        eye=-v.xyz;
+        n=normalMatrix*(m*(normal/max(scale*scale,vec3(.000001))));
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`
+      varying vec3 tint, n, eye, local, extent, world;
+      uniform float alpha;
+      float light(vec3 r,vec3 l,float e){return pow(max(dot(r,normalize(l)),0.),e);}
+      void main(){
+        vec3 N=normalize(n), V=normalize(eye);
+        vec3 R=reflect(-V,N);
+        vec3 K=normalize(vec3(-.56,.82,.86)), B=normalize(vec3(.7,.58,-.68));
+        float wrap=max(0.,dot(K,N)*.88+.12);
+        vec3 fill=mix(vec3(.16,.135,.135),vec3(.54,.51,.53),N.y*.5+.5);
+        vec3 lit=fill+vec3(1.05,.98,.96)*wrap+vec3(.19,.23,.39)*max(dot(N,B),0.);
+        vec3 d=extent-abs(local);
+        float edge=max(min(d.x,d.y),max(min(d.z,d.y),min(d.x,d.z)));
+        float ao=.53+.47*smoothstep(0.,.054,edge);
+        #ifdef BLOCK
+          // Stud and straw footprints cast a small, soft occlusion halo.
+          vec3 p=abs(world);
+          float studRow=min(abs(world.y-6.),abs(world.y+8.4));
+          float nearSide=min(abs(world.y-4.8),abs(world.y+7.2));
+          if(p.z<2.)nearSide=min(nearSide,abs(world.y-6.));
+          float front=length(vec2(fract(p.x)-.5,studRow))+abs(p.z-3.);
+          float side=length(vec2(fract(p.z)-.5,nearSide))+abs(p.x-5.);
+          float roof=length(fract(p.xz)-.5)+abs(p.y-(8.26-p.z*.3));
+          float studDist=min(min(front,side),roof);
+          ao*=.50+.50*smoothstep(.26,.48,studDist);
+          float straw=abs(world.z+.93-(world.y+7.85)*.125)+abs(world.x-5.);
+          if(world.y<5.5)ao*=.53+.47*smoothstep(.0,.7,straw);
+          ao*=.77+.23*smoothstep(.0,.10,edge);
+        #endif
+        // A large diffused key fades gently across the face of the model.
+        lit*=clamp(.96+.017*world.y-.016*world.x,.74,1.23);
+        float fres=pow(1.-clamp(dot(N,V),0.,1.),4.);
+        float spec=.25*light(R,K,19.)+.82*light(R,K,100.)+.36*light(R,B,18.)
+                 +.2*light(R,vec3(.95,.26,.43),44.)+.055*light(R,vec3(-.1,.85,-.5),8.);
+        float strip=1.-smoothstep(.018,.095,abs(R.x+.71));
+        spec+=.17*strip*smoothstep(-.5,.35,R.y)*smoothstep(-.3,.36,R.z);
+        spec+=.32*light(R,vec3(-.8,.14,.62),28.)*smoothstep(-2.,9.,world.y);
+        vec3 c=(tint*lit+spec*ao+fres*vec3(.21,.23,.30))*ao;
+        vec3 hot=max(c-.88,vec3(0.));
+        c=min(c,vec3(.88))+.12*(1.-exp(-hot*8.));
+        gl_FragColor=vec4(c,alpha);
+        #include <colorspace_fragment>
+      }`
+  });
+}
+const absPlastic=plastic(),blockPlastic=plastic(false,true),film=plastic(true);
+function bevel(r) {
+  const g=new RoundedBoxGeometry(1,1,1,1,r);
+  g.deleteAttribute('uv');
+  return mergeVertices(g);
+}
+// Cylindrical parts use a rounded lip so the tops catch the softbox.
+function cylinder(hole=false) {
+  const path=[[0,-.5],[.46,-.5],[.5,-.4],[.5,.38],[.486,.47],[.452,.5],
+    ...(hole?[[.342,.5],[.32,.44],[.32,-.45],[0,-.45]]:[[0,.5]])];
+  return new T.LatheGeometry(path.map(([x,y])=>new T.Vector2(x,y)),20);
+}
+const tri=new T.Shape();
+tri.moveTo(-.5,-.5); tri.lineTo(.5,-.5); tri.lineTo(0,.5);tri.closePath();
+const wedge=new T.ExtrudeGeometry(tri,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
+const shapes={wedge,brick:bevel(.026),tile:bevel(.054),stud:cylinder(),tube:cylinder(true),wrap:bevel(.12)};
+const identity=new Q();
+// A piece and all its studs share one rigid transform. Geometry and materials
+// are shared across the whole collection, including the thumbnail pass.
+const bottom=-9,shoulder=7;
+class Model {
+  constructor(){
+    this.node=new T.Group();
+    this.pieces=[];
+    this.batches=new Map();
+    this.meshes=[];
+  }
+  piece(x,y,z,q=identity) {
+    const p={at:new V(x,y,z),q,parts:[]};
+    this.pieces.push(p);
+    return p;
+  }
+  part(p,key,color,w,h,d,x=0,y=0,z=0,q=identity){
+    let batch=this.batches.get(key);
+    if(!batch)this.batches.set(key,batch=[]);
+    const local=new M().compose(new V(x,y,z),q,new V(w,h,d));
+    const part={local,idx:batch.length,color};
+    p.parts.push(part);
+    batch.push(part);
+  }
+  brick(x,y,z,w,h,d,c,q=identity,studs=true) {
+    const p=this.piece(x,y,z,q);
+    this.part(p,'brick',c,w-.031,h-.031,d-.031);
+    if(studs) for(let i=.5;i<w;i++) for(let j=.5;j<d;j++){
+      this.part(p,'stud',c,.615,.21,.615,i-w/2,h/2+.085,j-d/2);
+    }
+    return p;
+  }
+  finish(){
+    const tint=new T.Color();
+    for(const [key,batch] of this.batches) {
+      const mesh=new T.InstancedMesh(shapes[key],key==='wrap'?film:key==='brick'?blockPlastic:absPlastic,batch.length);
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      mesh.frustumCulled=false;
+      batch.forEach((part,i)=>{
+        part.mesh=mesh;
+        mesh.setColorAt(i,tint.set(part.color));
+      });
+      this.meshes.push(mesh);
+      this.node.add(mesh);
+    }
+    for(const p of this.pieces){
+      const dir=p.at.clone().multiply(new V(1,.52,1));
+      dir.add(new V(rand(-2,2),rand(-1,3),rand(-2,2)));
+      p.flight=dir.normalize().multiplyScalar(rand(9,19));
+      p.axis=new V(rand(-1,1),rand(-1,1),rand(-1,1)).normalize();
+      p.angle=rand(2,7);
+      p.delay=clamp((p.at.y+9)/18,0,1)*.72+rand(0,.115);
+      p.origin=new V(rand(-5,5),-13-rand(0,5),rand(-4,4));
+    }
+    this.pose(1,true);
+    for(const mesh of this.meshes)mesh.userData.rest=mesh.instanceMatrix.array.slice();
+  }
+  restore(){
+    for(const mesh of this.meshes){
+      mesh.instanceMatrix.array.set(mesh.userData.rest);
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+  }
+  pose(time,building){
+    for(const p of this.pieces){
+      let size=1;
+      if(building) {
+        const t=clamp((time*1.25-p.delay)/.415,0,1);
+        const u=(1-t)**3;
+        // A short overshoot makes the final connection read as a snap.
+        pos.copy(p.at).addScaledVector(p.origin,u);
+        pos.y+=.16*sin(t*PI*2.7)*sin(t*PI);
+        rot.setFromAxisAngle(p.axis,u*p.angle*.42).multiply(p.q);
+        size=smooth(t,0,.39);
+      }else{
+        const t=clamp((time-p.delay*.12)/.89,0,1);
+        pos.copy(p.at).addScaledVector(p.flight,t*(1.35-.35*t));
+        pos.y-=5*t*t;
+        rot.setFromAxisAngle(p.axis,p.angle*t).multiply(p.q);
+        size=1-smooth(t,.35,1);
+      }
+      if(size===0)pos.set(0,-500,0);
+      matrix.compose(pos,rot,scale.setScalar(max(.0001,size)));
+      for(const part of p.parts)part.mesh.setMatrixAt(part.idx,tmp.multiplyMatrices(matrix,part.local));
+    }
+    for(const mesh of this.meshes)mesh.instanceMatrix.needsUpdate=true;
+  }
+}
+const pos=new V(),scale=new V(),rot=new Q(),matrix=new M(),tmp=new M();
+function row(total,offset,fn){
+  for(let i=0;i<total;){
+    const n=min(i===0?offset:4,total-i);
+    fn(i+(n-total)/2,n);
+    i+=n;
+  }
+}
+function carton(index){
+  const f=flavours[index],m=new Model();
+  const outward=turn(axisX,PI/2);
+  // Running-bond walls with a closed plate floor and alternating corners.
+  for(let level=0;level<14;level++){
+    const h=level===13?.4:1.2,y=bottom+level*1.2+h/2;
+    const color=level===0?f.base:level===1?f.band:level===13?f.top:f.body;
+    const odd=level%2;
+    for(const sign of [-1,1]){
+      row(10-2*odd,odd?3:2,(x,n)=>{
+        const p=m.brick(x,y,2.5*sign,n,h,1,color);
+        // Occasional exposed side studs complement the flat mosaic.
+        if(level===0||level===12)
+          for(let i=0;i<n;i++)m.part(p,'stud',color,.58,.18,.58,i-(n-1)/2,0,.57*sign,outward);
+      });
+      row(4+2*odd,odd?3:2,(z,n)=>{
+        const p=m.brick(sign*4.5,y,z,1,h,n,color);
+        if(level===1||level===11||level===12) {
+          for(let i=0;i<n;i++)m.part(p,'stud',color,.57,.18,.57,.57*sign,0,i-(n-1)/2,turn(axisZ,-sign*PI/2));
+        }
+      });
+    }
+  }
+  for(const z of [-1.5,-.5,.5,1.5])for(const x of [-2,2]){
+    m.brick(x,bottom+.2,z,4,.4,1,f.base);
+    m.brick(x,shoulder-.2,z,4,.4,1,f.top);
+  }
+  const label=design(index);
+  for(const face of [-1,1]){
+    for(const [key,c] of label){
+      const r=Math.floor(key/20),soyIcon=index>=4&&r>=17;
+      const pitch=soyIcon?.408:r<10?.45:.5;
+      const x=(key-r*20-9.5)*pitch;
+      const y=soyIcon?-1.67-(r-17)*pitch:shoulder-.25-r*.5;
+      const p=m.piece(face*x,y,3.075*face);
+      m.part(p,'tile',c,pitch-.013,soyIcon?pitch-.013:.485,.187);
+    }
+  }
+  // A small nutrition panel and barcode built out of narrow side plates.
+  const side=(y,z,h,w,d,c)=>m.part(m.piece(-5-d/2,y,z),'tile',c,d,h,w);
+  side(-.85,0,9.25,4.42,.09,'#fff7df');
+  const print=index===4||index===6?f.ink:f.base;
+  side(3.16,0,.64,3.95,.15,print);
+  for(let i=0;i<8;i++){
+    const w=[2.1,2.5,1.6,2.35][i%4];
+    side(2.36-.61*i,-1.9+w/2,.18,w,.13,print);
+    side(2.36-.61*i,1.49,.18,.76,.13,print);
+  }
+  let edge=-1.92;
+  for(const w of [.09,.17,.06,.07,.23,.12,.06,.17,.23,.07,.12,.17,.08,.14,.1,.17]){
+    side(-4.02,edge+w/2,1.64,w,.145,'#22263a');
+    edge+=w+.112;
+  }
+  // Gable supports, sloped studded plates and the crimped ridge.
+  for(const sign of [-1,1]){
+    m.part(m.piece(4.48*sign,shoulder+.456,0,turn(axisY,PI/2)),'wedge',f.top,5.98,.94,.99);
+    const slope=turn(axisX,sign*.29);
+    for(let r=0;r<3;r++){
+      const z=sign*(.5+r), y=shoulder+.18+(3-abs(z))*.30;
+      row(10,r%2?4:3,(x,n)=>{
+        const p=m.brick(x,y,z,n,.38,1.065,r===2?f.top:f.body,slope,false);
+        for(let i=0;i<n;i++){
+          const dx=i-(n-1)/2;
+          if(x+dx===3.5&&r===2&&sign===1){
+            m.part(p,'stud','#ced4d9',.85,.105,.85,dx,.22,0);
+            m.part(p,'stud','#747984',.53,.06,.53,dx,.28,0);
+          }else m.part(p,'stud',r===2?f.top:f.body,.615,.22,.615,dx,.28,0);
+        }
+      });
+    }
+  }
+  row(10,3,(x,n)=>m.brick(x,8.55,-.02,n,.69,.52,f.top,turn(axisX,-.1),false));
+  addStraw(m,f);
+  m.finish();
+  return m;
+}
+
+function addStraw(m,f){
+  const angle=.125, q=turn(axisX,angle);
+  const start=new V(5.37,-7.85,-.93);
+  const along=t=>new V(0,t,0).applyQuaternion(q).add(start);
+  const partAt=t=>{
+    const v=along(t);
+    return m.piece(v.x,v.y,v.z,q);
+  };
+  for(const t of [2,9.8]){
+    const clip=partAt(t);
+    m.part(clip,'brick',f.top,.32,.62,.94,-.23);
+    m.part(clip,'stud',white,.74,.34,.74);
+  }
+  for(let i=0;i<4;i++){
+    const tube=partAt(1.5+i*3);
+    m.part(tube,'tube',white,.49,3.02,.49);
+    if(i>0)m.part(tube,'stud',white,.545,.12,.545,0,-1.48);
+    if(i===3)for(const t of [.73,1.08])m.part(tube,'stud',red,.5,.155,.5,0,t);
+  }
+  // Overlapping rings follow a circular elbow and terminate in an open tube.
+  const elbow=along(12),radius=.86;
+  for(let i=0;i<=10;i++){
+    const a=angle-i*.164;
+    const end=new V(elbow.x,elbow.y+radius*(sin(angle)-sin(a)),elbow.z+radius*(cos(a)-cos(angle)));
+    const p=m.piece(end.x,end.y,end.z,turn(axisX,a));
+    m.part(p,'stud',i%2?'#d9dfeb':white,i%2?.53:.59,.19,i%2?.53:.59);
+    if(i===10) {
+      m.part(p,'tube',white,.49,1.65,.49,0,.86);
+      m.part(p,'stud','#34303a',.331,.1,.331,0,1.46);
+      m.part(p,'stud',red,.50,.18,.50,0,1.17);
+    }
+  }
+  const wrapper=partAt(2.72);
+  m.part(wrapper,'wrap','#e2f2ff',.72,6.33,1.32);
+  for(const z of [-.61,.61])m.part(wrapper,'wrap',white,.13,6.46,.13,0,0,z);
+  for(const t of [-.42,5.93]){
+    const seal=partAt(t);
+    m.part(seal,'brick','#e5edf6',.49,.33,1.36);
+    for(let i=-3;i<=3;i++)m.part(seal,'tile',white,.13,.31,.109,.22,0,i*.18);
+  }
+}
+const models=flavours.map((_,i)=>carton(i));
+
+// Render the brand brick and miniature cartons once with the same WebGL context.
+function preview(object,output,distance,yaw,elevation){
+  const w=output.width,h=output.height;
+  renderer.setSize(w,h,false);
+  const cam=new T.PerspectiveCamera(30,w/h,.1,150);
+  cam.position.setFromSphericalCoords(distance,PI/2-elevation,yaw);
+  cam.lookAt(0,0,0);
+  const previewScene=new T.Scene();
+  previewScene.add(object.node);
+  renderer.render(previewScene,cam);
+  output.getContext('2d').drawImage(canvas,0,0);
+  previewScene.remove(object.node);
+}
+const mark=new Model();
+mark.brick(0,-.08,0,2,1.22,2,'#ffbf0a');
+mark.finish();
+preview(mark,$('#mark'),5.96,.67,.52);
+mark.meshes.forEach(mesh=>mesh.dispose());
+const buttons=models.map((model,i)=>{
+  const button=document.createElement('button'),thumb=document.createElement('canvas');
+  thumb.width=168;thumb.height=216;
+  preview(model,thumb,41,.49,.24);
+  button.title=flavours[i].name;
+  button.setAttribute('aria-label',button.title);
+  button.append(thumb);
+  button.addEventListener('click',()=>select(i));
+  $('nav').append(button);
+  return button;
+});
+
+// Analytic soft shadows, independent of the floating and rolling of each carton.
+const shadowGeo=new T.PlaneGeometry(1,1).rotateX(-PI/2);
+const shadowMat=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+  uniforms:{amount:{value:1}},
+  vertexShader:`varying vec2 st;
+    void main(){st=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 st; uniform float amount;
+    void main(){float g=dot(st,st);gl_FragColor=vec4(.003,.005,.012,amount*(.48*exp(-4.8*g)+.38*exp(-12.*g)));}`
+});
+for(const m of models){
+  m.slot=new T.Group();
+  m.shadow=new T.Mesh(shadowGeo,shadowMat.clone());
+  m.shadow.renderOrder=-1;
+  m.shadow.position.y=-10.35;
+  m.slot.add(m.node,m.shadow);
+  root.add(m.slot);
+  m.slot.visible=false;
+}
+// Fine luminous motes on a separate screen-space plane.
+const motes=new T.BufferGeometry(), dots=[];
+for(let i=0;i<110;i++)dots.push(rand(-1,1),rand(-1,1),Math.random());
+motes.setAttribute('position',new T.Float32BufferAttribute(dots,3));
+const dust=new T.Points(motes,new T.ShaderMaterial({
+  uniforms:{clock:{value:0},ratio:{value:1}},
+  transparent:true,depthTest:false,depthWrite:false,
+  vertexShader:`uniform float clock,ratio;varying float opacity;
+    void main(){
+      float depth=position.z;
+      vec2 p=position.xy;
+      p.x+=.018*sin(clock*.15+depth*142.);
+      p.y=mod(1.+p.y+clock*.007*(.4+depth),2.)-1.;
+      opacity=(.11+.41*depth)*(.74+.26*sin(clock*.57+depth*92.));
+      gl_PointSize=(1.4+depth*depth*3.)*ratio;
+      gl_Position=vec4(p,.999,1.);
+    }`,
+  fragmentShader:`varying float opacity;
+    void main(){float d=length(gl_PointCoord-.5);
+      gl_FragColor=vec4(.82,.88,1.,opacity*(1.-smoothstep(.04,.5,d)));}`
+}));
+dust.frustumCulled=false;
+dust.renderOrder=-3;
+scene.add(dust);
+
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let paused=reduced.matches, selected=0, lineup=false, busy=false;
+let idle=0, spin=0, clock=0, ringAngle=0, layout=0, singleDistance,ringDistance;
+let change=null, swap=null, last=performance.now(),resume=0,dirty=true;
+const radius=23, yaw=-.605, pitch=.238, ringPitch=.735;
+const homeDistance=()=>lerp(singleDistance,ringDistance,layout);
+function resize(){
+  const w=innerWidth,h=innerHeight;
+  const ratio=min(max(1.4,devicePixelRatio),2,sqrt(3900000/(w*h)));
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(w,h,false);
+  dust.material.uniforms.ratio.value=ratio;
+  const top=h<480?4:(w<760?78:clamp(h*.065,36,88));
+  const panelTop=$('.panel').getBoundingClientRect().top;
+  $('#shade').style.setProperty('--panel',(h-panelTop)+'px');
+  const available=max(1,panelTop-top);
+  dirty=true;
+  const center=top+available*.46;
+  const old=homeDistance();
+  const units=h/(2*Math.tan(camera.fov*PI/360));
+  singleDistance=units*max(22.1/available,15.55/w);
+  ringDistance=units*max(56/available,62/w)+5;
+  // Project the orbit centre into the free space above the controls.
+  camera.setViewOffset(w,h,0,h*.5-center,w,h);
+  if(old)camera.position.setLength(camera.position.length()*homeDistance()/old);
+  else camera.position.setFromSphericalCoords(singleDistance,PI/2-pitch,0);
+  controls.minDistance=homeDistance()*.42;
+  controls.maxDistance=homeDistance()*2.1;
+  controls.update();
+}
+function interfaceState(){
+  const f=flavours[selected];
+  document.documentElement.style.setProperty('--accent',f.accent);
+  $('h1').textContent=lineup?'All 7 flavours':f.name;
+  $('#lineup').setAttribute('aria-pressed',lineup);
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',!lineup&&i===selected));
+}
+function motion(){
+  dirty=true;
+  const p=$('#pause');
+  p.title=paused?'Resume motion':'Pause motion';
+  p.setAttribute('aria-label',p.title);
+  p.setAttribute('aria-pressed',paused);
+}
+function settled(){
+  dirty=true;
+  swap=change=null;
+  layout=lineup?1:0;
+  for(const [i,m] of models.entries()){
+    m.restore();
+    m.slot.visible=lineup||i===selected;
+    m.slot.scale.setScalar(1);
+    m.shadow.material.uniforms.amount.value=1;
+  }
+}
+function moveTo(i,all){
+  const previous=selected, wasRing=lineup;
+  if(i===previous&&all===lineup)return;
+  if(swap)settled();
+  selected=i;
+  lineup=all;
+  interfaceState();
+  spin=0;
+  resume=performance.now()+1500;
+  idle=0;
+  if(all)ringAngle=-i*2*PI/7;
+  if(wasRing!==all||change){
+    // Snapshot the current layout so reversing a mode change is continuous.
+    change={start:performance.now(),layout,from:camera.position.clone(),
+      slots:models.map(m=>({p:m.slot.position.clone(),a:m.node.rotation.y,
+        size:m.slot.visible?m.slot.scale.x:0}))};
+    models.forEach(m=>m.slot.visible=true);
+    if(reduced.matches)change.start-=1100;
+  }else if(!reduced.matches){
+    swap={start:performance.now(),old:models[previous],next:models[i],from:camera.position.clone()};
+    swap.next.slot.visible=true;
+    swap.next.slot.position.set(0,0,0);
+    swap.next.pose(0,true);
+    swap.next.shadow.material.uniforms.amount.value=0;
+  }else{
+    settled();
+    camera.position.setFromSphericalCoords(singleDistance,PI/2-pitch,0);
+  }
+}
+function select(i){moveTo((i+7)%7,false)}
+$('#next').onclick=()=>select(selected+1);
+$('#previous').onclick=()=>select(selected-1);
+$('#lineup').onclick=()=>moveTo(selected,!lineup);
+$('#pause').onclick=()=>{paused=!paused;motion()};
+reduced.addEventListener('change',()=>{paused=reduced.matches;motion()});
+addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();
+    select(selected+(e.key==='ArrowLeft'?-1:1));
+  }
+  if(e.key.toLowerCase()==='l'&&!e.repeat)$('#lineup').click();
+});
+controls.addEventListener('change',()=>{dirty=true});
+controls.addEventListener('start',()=>{
+  busy=true;idle=0;
+  if(change)change.from=null;
+  if(swap)swap.from=null;
+});
+controls.addEventListener('end',()=>{busy=false;resume=performance.now()+1900});
+addEventListener('resize',resize);
+canvas.addEventListener('webglcontextrestored',()=>{dirty=true});
+// Follow the shorter orbit back to the front, even from behind a carton.
+function fly(from,distance,elevation,t){
+  const a=atan2(from.x,from.z), polar=from.angleTo(axisY);
+  camera.position.setFromSphericalCoords(lerp(from.length(),distance,t),
+    lerp(polar,PI/2-elevation,t),a*(1-t));
+}
+function animateSwap(now){
+  const {old,next,start,from}=swap, t=(now-start)/1000;
+  if(from)fly(from,singleDistance,pitch,smooth(t,0,.72));
+  if(t<.76){
+    old.pose(t/.76,false);
+    old.shadow.material.uniforms.amount.value=1-smooth(t,0,.4);
+  }else if(old.slot.visible){
+    old.slot.visible=false;
+    old.restore();
+  }
+  if(t<1.64){
+    next.pose(max(0,(t-.36)/1.28),true);
+    next.shadow.material.uniforms.amount.value=smooth(t,.35,.86);
+  }else{
+    next.restore();
+    next.shadow.material.uniforms.amount.value=1;
+    swap=null;
+    dirty=true;
+  }
+}
+function frame(now){
+  const dt=clamp((now-last)*.001,0,.06);
+  last=now;
+  if(!paused)clock+=dt;
+  dust.material.uniforms.clock.value=clock;
+  const active=!paused&&!busy&&now>resume&&!swap&&!change;
+  idle=active?1-(1-idle)*Math.exp(-dt*1.5):0;
+  if(lineup)ringAngle+=idle*dt*.104;
+  // Linger on the labels as they turn past the viewer.
+  else spin+=idle*dt*(.038+.128*(1-Math.pow(cos(spin-.28),8)));
+  if(swap)animateSwap(now);
+  let ease=1;
+  if(change){
+    ease=smooth(now-change.start,0,940);
+    layout=lerp(change.layout,lineup?1:0,ease);
+    if(change.from)fly(change.from,lineup?ringDistance:singleDistance,lineup?ringPitch:pitch,ease);
+  }
+  controls.minDistance=homeDistance()*.42;
+  controls.maxDistance=homeDistance()*2.1;
+  controls.dampingFactor=1-Math.pow(.895,dt*60);
+  const moving=controls.update();
+  if(paused&&!moving&&!busy&&!change&&!swap&&!dirty){
+    requestAnimationFrame(frame);
+    return;
+  }
+  dirty=false;
+  document.body.classList.toggle('closeup',camera.position.length()<homeDistance()*.90||!!swap);
+  for(let i=0;i<models.length;i++){
+    const m=models[i];
+    if(!m.slot.visible||m===swap?.old)continue;
+    const angle=ringAngle+i*2*PI/7;
+    const bob=sin(clock*1.32+layout*i*1.7);
+    const target=lineup?-.29-.22*sin(angle):yaw+spin;
+    if(change){
+      const start=change.slots[i];
+      pos.set(sin(angle)*radius,0,cos(angle)*radius);
+      if(lineup&&start.size===0)start.p.copy(pos);
+      if(!lineup&&i!==selected)pos.copy(start.p);
+      else if(!lineup)pos.set(0,0,0);
+      m.slot.position.lerpVectors(start.p,pos,ease);
+      const u=lineup?smooth(ease,0,.94):smooth(ease,0,.67);
+      m.slot.scale.setScalar(max(.0001,lerp(start.size,lineup||i===selected?1:0,u)));
+      m.node.rotation.y=start.a+atan2(sin(target-start.a),cos(target-start.a))*ease;
+    }else {
+      if(lineup)m.slot.position.set(sin(angle)*radius,0,cos(angle)*radius);
+      else m.slot.position.set(0,0,0);
+      m.node.rotation.y=target;
+    }
+    m.node.position.y=.195*bob;
+    m.node.rotation.order='ZXY';
+    m.node.rotation.z=(.074+.012*sin(clock*.77))*(1-layout);
+    m.shadow.scale.set(22-bob,1,13-bob);
+    if(!swap)m.shadow.material.uniforms.amount.value=.92-.15*bob;
+  }
+  if(change&&ease>=1)settled();
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+resize();
+interfaceState();
+motion();
+settled();
+document.body.classList.remove('unavailable');
+$('#poster')?.remove();
+clearTimeout(loading);
+$('#message').textContent='';
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

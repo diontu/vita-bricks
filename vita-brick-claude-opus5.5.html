@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vita Brick Cartons</title>
+<style>
+  :root {
+    --round: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Nunito", "Varela Round", system-ui, sans-serif;
+  }
+  html, body { margin: 0; height: 100%; background: #08090c; overflow: hidden; }
+  body { font-family: var(--round); color: #f3f1ea; -webkit-font-smoothing: antialiased; user-select: none; }
+  canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
+
+  .top {
+    position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 24px; pointer-events: none;
+  }
+  .title { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; opacity: 0.9; }
+  .title span { font-weight: 500; opacity: 0.5; margin-left: 6px; }
+  .btn {
+    pointer-events: auto; font: 600 14px var(--round); color: #f3f1ea; cursor: pointer;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+    padding: 9px 18px; border-radius: 999px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: background .2s, border-color .2s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.13); }
+  .btn.on { background: #f3f1ea; color: #111; border-color: #f3f1ea; }
+
+  .label {
+    position: fixed; left: 0; right: 0; bottom: 124px; text-align: center; pointer-events: none;
+    transition: opacity .35s, transform .35s;
+  }
+  .label .name { font-size: 26px; font-weight: 700; letter-spacing: 0.005em; }
+  .label .sub { margin-top: 4px; font-size: 13px; opacity: 0.5; font-weight: 500; }
+  .label.swap { opacity: 0; transform: translateY(6px); }
+
+  .thumbs {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    display: flex; gap: 8px; padding: 8px; border-radius: 22px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  }
+  .thumbs button {
+    width: 56px; height: 72px; padding: 0; border: 0; border-radius: 14px; cursor: pointer;
+    background: rgba(255,255,255,0.04); outline: 2px solid transparent; outline-offset: -2px;
+    transition: background .2s, outline-color .2s, transform .2s;
+  }
+  .thumbs button:hover { background: rgba(255,255,255,0.1); transform: translateY(-2px); }
+  .thumbs button.active { background: rgba(255,255,255,0.14); outline-color: rgba(255,255,255,0.75); }
+  .thumbs img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+
+  .hint {
+    position: fixed; left: 24px; bottom: 30px; font-size: 12px; opacity: 0.38; pointer-events: none; line-height: 1.6;
+  }
+  @media (max-width: 760px) {
+    .hint { display: none; }
+    .thumbs button { width: 40px; height: 54px; border-radius: 10px; }
+    .thumbs { gap: 4px; padding: 6px; }
+    .label { bottom: 96px; }
+    .label .name { font-size: 20px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="top">
+  <div class="title">Vita<span>brick cartons</span></div>
+  <button class="btn" id="lineupBtn" aria-pressed="false">Lineup</button>
+</div>
+<div class="label" id="label"><div class="name" id="name"></div><div class="sub" id="sub"></div></div>
+<div class="thumbs" id="thumbs"></div>
+<div class="hint">Drag to rotate · Scroll to zoom<br>← → to switch flavour</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ------------------------------------------------------------------ *
+ *  Flavours (colours are approximations of the real cartons)          *
+ * ------------------------------------------------------------------ */
+const FLAVOURS = [
+  { name: 'Vita Chrysanthemum Tea', sub: 'Vita · 250 ml',
+    base: '#f4cf3a', band: '#2e7d32', band2: '#2e7d32', logo: '#2e7d32', block: '#f9e486',
+    icon: 'flower', pal: { P: '#fffbe8', C: '#e8901a' } },
+  { name: 'Vita Lemon Tea', sub: 'Vita · 250 ml',
+    base: '#ffe14d', band: '#1d4fa3', band2: '#7a3e17', logo: '#1d4fa3', block: '#c9741f',
+    icon: 'lemon', pal: { L: '#ffe14d', H: '#fff7b8', O: '#e0a800', G: '#3a9a3a' } },
+  { name: 'Vita Winter Melon', sub: 'Vita · 250 ml',
+    base: '#8cc63f', band: '#1b6b30', band2: '#1b6b30', logo: '#14532d', block: '#e8f4cc',
+    icon: 'leaf', pal: { G: '#3d9a3f', V: '#1b5e20' } },
+  { name: 'Vita Jasmine Green Tea', sub: 'Vita · 250 ml',
+    base: '#e2f1cc', band: '#4a9c3b', band2: '#4a9c3b', logo: '#2f7d32', block: '#a8d58a',
+    icon: 'flower', pal: { P: '#ffffff', C: '#f4d03f' } },
+  { name: 'Vitasoy Original', sub: 'Vitasoy · 250 ml',
+    base: '#fbf3dc', band: '#2e8b3e', band2: '#2e8b3e', logo: '#c8102e', block: '#f2d98a',
+    icon: 'leaf', pal: { G: '#3a9a46', V: '#1f6a2c' } },
+  { name: 'Vitasoy Chocolate', sub: 'Vitasoy · 250 ml',
+    base: '#5a2f17', band: '#2e160a', band2: '#2e160a', logo: '#f6e3c1', block: '#8a4f2a',
+    icon: 'leaf', pal: { G: '#d9a066', V: '#f6e3c1' } },
+  { name: 'Vitasoy Malted', sub: 'Vitasoy · 250 ml',
+    base: '#e9a23b', band: '#7a3d10', band2: '#7a3d10', logo: '#fff4dc', block: '#f5c66f',
+    icon: 'leaf', pal: { G: '#c06a1a', V: '#7a3d10' } },
+];
+
+/* ------------------------------------------------------------------ *
+ *  Brick dimensions                                                   *
+ * ------------------------------------------------------------------ */
+const P = 0.5;        // stud pitch
+const BH = 0.6;       // brick height
+const PH = 0.2;       // plate height
+const G = 0.022;      // seam gap
+const TT = 0.07;      // tile thickness
+const W = 15, D = 8, H = 18;          // carton in studs / bricks
+const X0 = -(W - 1) / 2 * P, Z0 = -(D - 1) / 2 * P, Y0 = -H * BH / 2;
+const TOP = Y0 + H * BH;              // top of brick body
+const HALF_W = W * P / 2, HALF_D = D * P / 2;
+const cx = i => X0 + i * P, cz = k => Z0 + k * P, ly = l => Y0 + l * BH + BH / 2;
+
+/* ------------------------------------------------------------------ *
+ *  Pixel art: font + icons                                            *
+ * ------------------------------------------------------------------ */
+const FONT = {
+  V: ['#.#', '#.#', '#.#', '#.#', '.#.'],
+  i: ['#', '.', '#', '#', '#'],
+  t: ['.#.', '###', '.#.', '.#.', '.##'],
+  a: ['##.', '..#', '.##', '#.#', '.##'],
+};
+const ICONS = {
+  flower: ['.PP.PP.', 'PPPPPPP', 'PPPCPPP', '.PCCCP.', 'PPPCPPP', 'PPPPPPP', '.PP.PP.'],
+  lemon:  ['....GG.', '..OOOG.', '.OLLLO.', 'OLHLLLO', 'OLLLLLO', '.OLLLO.', '..OOO..'],
+  leaf:   ['....GGG', '..GGGGG', '.GGGVGG', 'GGGVGG.', 'GGVGG..', '.VGG...', 'V......'],
+};
+const grid = (w, h, c) => Array.from({ length: h }, () => Array(w).fill(c));
+function rect(g, c0, r0, w, h, col) {
+  for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++)
+    if (g[r] && c >= 0 && c < g[r].length) g[r][c] = col;
+}
+function blit(g, pat, c0, rTop, pal) {
+  pat.forEach((row, ri) => [...row].forEach((ch, ci) => {
+    if (ch !== '.' && pal[ch]) g[rTop - ri][c0 + ci] = pal[ch];
+  }));
+}
+function text(g, str, c0, rTop, col) {
+  let c = c0;
+  for (const ch of str) { const p = FONT[ch]; blit(g, p, c, rTop, { '#': col }); c += p[0].length + 1; }
+}
+function shade(hex, k) { const c = new THREE.Color(hex); c.multiplyScalar(k); return '#' + c.getHexString(); }
+
+function buildFaces(f) {
+  // rows are bottom-to-top, columns left-to-right as seen looking at that face
+  const front = grid(W, H, f.base);
+  rect(front, 0, 0, W, 2, f.band2);
+  rect(front, 0, H - 2, W, 2, f.band);
+  rect(front, 0, 2, W, 7, f.block);
+  blit(front, ICONS[f.icon], 4, 8, f.pal);
+  text(front, 'Vita', 1, 14, f.logo);
+
+  const back = grid(W, H, f.base);
+  rect(back, 0, 0, W, 2, f.band2);
+  rect(back, 0, H - 2, W, 2, f.band);
+  rect(back, 2, 3, 11, 11, '#fbfbf7');
+  [[12, 9], [10, 7], [8, 8]].forEach(([r, len]) => rect(back, 3, r, len, 1, '#b9b9b2'));
+  for (let c = 0; c < 5; c++) rect(back, 7 + c, 4, 1, 3, c % 2 ? '#fbfbf7' : '#26262a');
+
+  const flap = shade(f.band, 0.72);
+  const side = (withPanel) => {
+    const g = grid(D, H, f.base);
+    rect(g, 0, 0, D, 2, f.band2);
+    rect(g, 0, H - 2, D, 2, f.band);
+    rect(g, 0, 2, D, 4, f.block);
+    if (withPanel) {
+      rect(g, 1, 7, 6, 6, '#fbfbf7');
+      rect(g, 2, 11, 4, 1, '#b9b9b2'); rect(g, 2, 9, 3, 1, '#b9b9b2');
+    }
+    rect(g, 0, 17, 8, 1, flap); rect(g, 1, 16, 6, 1, flap); rect(g, 2, 15, 4, 1, flap); rect(g, 3, 14, 2, 1, flap);
+    return g;
+  };
+  return { front, back, left: side(true), right: side(false) };
+}
+
+/* ------------------------------------------------------------------ *
+ *  Renderer / scene                                                   *
+ * ------------------------------------------------------------------ */
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = (() => {
+  const c = document.createElement('canvas'); c.width = 16; c.height = 512;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#1d2030'); g.addColorStop(0.55, '#101219'); g.addColorStop(1, '#07080b');
+  x.fillStyle = g; x.fillRect(0, 0, 16, 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.42;
+
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 400);
+const SINGLE_CAM = { pos: new THREE.Vector3(0, 2.6, 35), target: new THREE.Vector3(0, -1.6, 0) };
+const LINEUP_CAM = { pos: new THREE.Vector3(0, 15, 58), target: new THREE.Vector3(0, -3.4, 0) };
+camera.position.copy(SINGLE_CAM.pos);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(SINGLE_CAM.target);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.enablePan = false;
+controls.rotateSpeed = 0.75;
+controls.zoomSpeed = 0.8;
+controls.minDistance = 12;
+controls.maxDistance = 80;
+
+// studio lighting: hemisphere ambient + key + rim + soft fill
+scene.add(new THREE.HemisphereLight(0xe4ebff, 0x2a2018, 0.85));
+const key = new THREE.DirectionalLight(0xfff1e2, 2.5); key.position.set(-9, 14, 12); scene.add(key);
+const rim = new THREE.DirectionalLight(0xa9c8ff, 3.2); rim.position.set(7, 9, -15); scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffffff, 0.55); fill.position.set(12, -3, 8); scene.add(fill);
+
+/* ------------------------------------------------------------------ *
+ *  Shared materials (glossy plastic + cheap per-brick ambient occlusion)
+ * ------------------------------------------------------------------ */
+function withAO(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aoHalf;\nvarying vec3 vAoPos;\nvarying vec3 vAoHalf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAoPos = position; vAoHalf = aoHalf;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAoPos;\nvarying vec3 vAoHalf;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 aoD = vAoHalf - abs(vAoPos);
+        float aoEdge = smoothstep(0.0, 0.075, min(aoD.x, aoD.z));
+        float aoBot = smoothstep(0.0, 0.17, vAoPos.y + vAoHalf.y);
+        diffuseColor.rgb *= min(0.62 + 0.38 * aoEdge, 0.6 + 0.4 * aoBot);`);
+  };
+  mat.customProgramCacheKey = () => 'brick-ao';
+  return mat;
+}
+const brickMat = withAO(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0 }));
+const tileMat = withAO(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.16, metalness: 0 }));
+const strawMat = new THREE.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.25 });
+const strawStripeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+const wrapMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, transparent: true, opacity: 0.32, depthWrite: false });
+const crimpMat = new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.35 });
+const foilMat = new THREE.MeshStandardMaterial({ color: 0xd7dade, roughness: 0.22, metalness: 0.85 });
+const coreMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0e });
+
+/* ------------------------------------------------------------------ *
+ *  Shared geometries                                                  *
+ * ------------------------------------------------------------------ */
+function addAO(geo, hx, hy, hz) {
+  const n = geo.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = hx; a[i * 3 + 1] = hy; a[i * 3 + 2] = hz; }
+  geo.setAttribute('aoHalf', new THREE.BufferAttribute(a, 3));
+  return geo;
+}
+const GEO = {};
+for (let L = 1; L <= 4; L++) {
+  const w = L * P - G, d = P - G;
+  GEO['b' + L] = addAO(new RoundedBoxGeometry(w, BH - G, d, 2, 0.04), w / 2, (BH - G) / 2, d / 2);
+  GEO['p' + L] = addAO(new RoundedBoxGeometry(w, PH - G * 0.6, d, 2, 0.035), w / 2, (PH - G * 0.6) / 2, d / 2);
+}
+const SR = 0.15, SH = 0.095;
+GEO.stud = addAO(new THREE.CylinderGeometry(SR, SR, SH, 18, 1).translate(0, SH / 2, 0), 1e3, 0, 1e3);
+GEO.tile = addAO(new RoundedBoxGeometry(P - 0.05, TT, BH - 0.05, 1, 0.022), (P - 0.05) / 2, 1e3, (BH - 0.05) / 2);
+GEO.fin = addAO(new RoundedBoxGeometry(3 * P - G, 0.44, 0.11, 2, 0.04), (3 * P - G) / 2, 0.22, 0.055);
+
+const STRAW_R = 0.11;
+const strawBarGeo = new THREE.CylinderGeometry(STRAW_R, STRAW_R, 1, 20, 1, false);
+const strawCollarGeo = new THREE.CylinderGeometry(STRAW_R * 1.38, STRAW_R * 1.38, 0.12, 20);
+const strawRingGeo = new THREE.CylinderGeometry(STRAW_R * 1.18, STRAW_R * 1.18, 0.1, 20);
+const strawTipGeo = new THREE.CylinderGeometry(STRAW_R * 0.55, STRAW_R, 0.22, 20);
+const wrapGeo = new RoundedBoxGeometry(0.34, 1, 0.42, 2, 0.08);
+const crimpGeo = new RoundedBoxGeometry(0.08, 0.2, 0.5, 1, 0.03);
+const foilGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.05, 24);
+const coreGeo = new THREE.BoxGeometry(W * P - 0.12, H * BH - 0.06, D * P - 0.12);
+
+const shadowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(0.45, 'rgba(0,0,0,0.45)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+const shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+/* ------------------------------------------------------------------ *
+ *  Carton (built from bricks / plates / tiles; animated as pieces)    *
+ * ------------------------------------------------------------------ */
+const ring = new THREE.Group();
+scene.add(ring);
+
+const IDENT = new THREE.Matrix4();
+const Q0 = new THREE.Quaternion();
+const qY90 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+const qFront = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+const qBack = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+const qRight = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2).multiply(qY90);
+const qLeft = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2).multiply(qY90);
+
+const ASM_DUR = 0.42, ASM_SPREAD = 1.05, BRK_DUR = 1.0;
+const _M = new THREE.Matrix4(), _M2 = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(),
+      _q2 = new THREE.Quaternion(), _s = new THREE.Vector3();
+const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+const easeOutBack = t => { const s = 1.2; return 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2); };
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function splitRun(n, first) {
+  const out = []; let rem = n, len = first;
+  while (rem > 0) { const l = Math.min(len, rem); out.push(l); rem -= l; len = 4; }
+  return out;
+}
+
+class Carton {
+  constructor(f, index) {
+    this.f = f; this.index = index;
+    this.root = new THREE.Group();
+    this.pivot = new THREE.Group();
+    this.root.add(this.pivot);
+    ring.add(this.root);
+    this.root.visible = false;
+    this.state = 'hidden';
+    this.t = 0;
+    this.phase = index * 0.9;
+    this.targetPos = new THREE.Vector3();
+    this.targetRotY = 0;
+    this.pieces = [];
+    this.meshes = [];
+    this.build();
+
+    this.core = new THREE.Mesh(coreGeo, coreMat);
+    this.core.visible = false;
+    this.pivot.add(this.core);
+
+    this.shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0 });
+    this.shadow = new THREE.Mesh(shadowGeo, this.shadowMat);
+    this.shadow.position.y = Y0 - 1.3;
+    this.shadow.scale.set(W * P * 1.7, 1, D * P * 2.4);
+    this.shadow.renderOrder = -1;
+    this.root.add(this.shadow);
+  }
+
+  build() {
+    const f = this.f, faces = buildFaces(f);
+    const parts = {};
+    const pieces = this.pieces;
+    const newPiece = (x, y, z, q = Q0, group = 'body') => {
+      const p = { home: new THREE.Vector3(x, y, z), quat: q.clone(), parts: [], group };
+      pieces.push(p); return p;
+    };
+    const addPart = (piece, key, color, local = IDENT) => (parts[key] ||= []).push({ piece, color, local });
+    const studsOn = (piece, L, yTop, skip = () => false) => {
+      for (let j = 0; j < L; j++) {
+        if (skip(j)) continue;
+        addPart(piece, 'stud', piece.color, new THREE.Matrix4().makeTranslation((j - (L - 1) / 2) * P, yTop, 0));
+      }
+    };
+    const faceIds = (i, k) => {
+      const out = [];
+      if (k === D - 1) out.push(['front']); if (k === 0) out.push(['back']);
+      if (i === W - 1) out.push(['right']); if (i === 0) out.push(['left']);
+      return out;
+    };
+    const rowMajor = {};
+    for (const face in faces) rowMajor[face] = faces[face].map(row => {
+      const n = {}; let best = row[0], bc = 0;
+      for (const c of row) { n[c] = (n[c] || 0) + 1; if (n[c] > bc) { bc = n[c]; best = c; } }
+      return best;
+    });
+    const cellColor = new Map(); // `${l},${i},${k}` -> brick colour
+
+    const addBrick = (l, cells, alongZ) => {
+      const L = cells.length;
+      // brick takes the background colour of its row, so lettering/icons become clean tile mosaics
+      const count = {};
+      for (const [i, k] of cells) for (const [face] of faceIds(i, k)) {
+        const c = rowMajor[face][l]; count[c] = (count[c] || 0) + 1;
+      }
+      let color = f.base, best = -1;
+      for (const c in count) if (count[c] > best) { best = count[c]; color = c; }
+      for (const [i, k] of cells) cellColor.set(`${l},${i},${k}`, color);
+      const [i0, k0] = cells[0], [i1, k1] = cells[L - 1];
+      const p = newPiece((cx(i0) + cx(i1)) / 2, ly(l), (cz(k0) + cz(k1)) / 2, alongZ ? qY90 : Q0);
+      p.color = color;
+      addPart(p, 'b' + L, color);
+      studsOn(p, L, (BH - G) / 2);
+    };
+
+    // ---- brick body: hollow running-bond shell
+    for (let l = 0; l < H; l++) {
+      const even = l % 2 === 0;
+      const xi0 = even ? 0 : 1, xn = even ? W : W - 2;
+      for (const k of [0, D - 1]) {
+        let i = xi0;
+        for (const L of splitRun(xn, even ? 4 : 2)) {
+          addBrick(l, Array.from({ length: L }, (_, j) => [i + j, k]), false); i += L;
+        }
+      }
+      const zk0 = even ? 1 : 0, zn = even ? D - 2 : D;
+      for (const i of [0, W - 1]) {
+        let k = zk0;
+        for (const L of splitRun(zn, even ? 4 : 2)) {
+          addBrick(l, Array.from({ length: L }, (_, j) => [i, k + j]), true); k += L;
+        }
+      }
+    }
+
+    // ---- label tiles (1x1 tiles wherever the print differs from the brick behind)
+    const addTile = (color, x, y, z, q) => { const p = newPiece(x, y, z, q); addPart(p, 'tile', color); };
+    const off = TT / 2 - 0.004;
+    for (let l = 0; l < H; l++) {
+      for (let i = 0; i < W; i++) {
+        let c = faces.front[l][i];
+        if (c !== cellColor.get(`${l},${i},${D - 1}`)) addTile(c, cx(i), ly(l), HALF_D + off, qFront);
+        c = faces.back[l][W - 1 - i];
+        if (c !== cellColor.get(`${l},${i},0`)) addTile(c, cx(i), ly(l), -HALF_D - off, qBack);
+      }
+      for (let k = 0; k < D; k++) {
+        let c = faces.right[l][D - 1 - k];
+        if (c !== cellColor.get(`${l},${W - 1},${k}`)) addTile(c, HALF_W + off, ly(l), cz(k), qRight);
+        c = faces.left[l][k];
+        if (c !== cellColor.get(`${l},0,${k}`)) addTile(c, -HALF_W - off, ly(l), cz(k), qLeft);
+      }
+    }
+
+    // ---- top: plates with studs, smooth centre where the seam folds, foil straw hole
+    const foilI = W - 4, foilK = D - 2;
+    for (let k = 0; k < D; k++) {
+      let i = 0;
+      for (const L of splitRun(W, k % 2 ? 2 : 4)) {
+        const p = newPiece(cx(i + (L - 1) / 2), TOP + PH / 2, cz(k));
+        p.color = f.band;
+        addPart(p, 'p' + L, f.band);
+        if (k !== 3 && k !== 4) {
+          const i0 = i;
+          studsOn(p, L, (PH - G * 0.6) / 2, j => i0 + j === foilI && k === foilK);
+        }
+        i += L;
+      }
+    }
+    const foil = newPiece(cx(foilI), TOP + PH + 0.02, cz(foilK), Q0, 'late');
+    this.addMeshPart(foil, foilGeo, foilMat);
+
+    // folded top seam: a sloped fin lying across the top
+    const finAngle = -1.12;
+    const qFin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), finAngle);
+    const finUp = new THREE.Vector3(0, 1, 0).applyQuaternion(qFin);
+    for (let s = 0; s < 5; s++) {
+      const p = newPiece(cx(s * 3 + 1), TOP + PH + finUp.y * 0.22, finUp.z * 0.22, qFin);
+      addPart(p, 'fin', shade(f.band, 0.85));
+    }
+
+    // ---- straw: clips, wrapper, segmented brick-style bar with a bend
+    const sx = HALF_W + TT + 0.15;
+    const A = new THREE.Vector3(sx, Y0 + 1.35, -1.05);
+    const B = new THREE.Vector3(sx, Y0 + 8.4, 0.35);
+    const d1 = B.clone().sub(A).normalize();
+    const len1 = A.distanceTo(B);
+    const up = new THREE.Vector3(0, 1, 0);
+    const qOf = d => new THREE.Quaternion().setFromUnitVectors(up, d);
+    const q1 = qOf(d1);
+    let order = 0;
+    const strawPiece = (pos, q, geo, mat, scaleY = 1) => {
+      const p = newPiece(pos.x, pos.y, pos.z, q, 'late'); p.order = order++;
+      this.addMeshPart(p, geo, mat, scaleY);
+      return p;
+    };
+    // clips holding the straw to the carton
+    for (const t of [0.22, 0.7]) {
+      const c = A.clone().addScaledVector(d1, len1 * t); c.x = HALF_W + TT + 0.06;
+      const p = newPiece(c.x, c.y, c.z, q1, 'late'); p.order = order++;
+      p.color = shade(f.band, 1);
+      addPart(p, 'b1', f.band, new THREE.Matrix4().makeScale(0.38, 0.6, 0.9).premultiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2)));
+    }
+    const nSeg = 3, segLen = len1 / nSeg;
+    for (let s = 0; s < nSeg; s++) {
+      const c = A.clone().addScaledVector(d1, segLen * (s + 0.5));
+      strawPiece(c, q1, strawBarGeo, strawMat, segLen - 0.04);
+      if (s > 0) strawPiece(A.clone().addScaledVector(d1, segLen * s), q1, strawCollarGeo, strawStripeMat);
+    }
+    // corrugated bend
+    let pos = B.clone(), dir = d1.clone();
+    const d2 = new THREE.Vector3(0, Math.cos(0.75), -Math.sin(0.75)).normalize();
+    for (let r = 0; r < 5; r++) {
+      const t = (r + 1) / 6;
+      dir = d1.clone().lerp(d2, t).normalize();
+      pos.addScaledVector(dir, 0.12);
+      strawPiece(pos.clone(), qOf(dir), strawRingGeo, strawStripeMat);
+    }
+    const upperLen = 1.6;
+    const C = pos.clone().addScaledVector(d2, 0.08 + upperLen / 2);
+    strawPiece(C, qOf(d2), strawBarGeo, strawMat, upperLen);
+    strawPiece(pos.clone().addScaledVector(d2, 0.08 + upperLen + 0.1), qOf(d2), strawTipGeo, strawMat);
+    // half-peeled wrapper on the lower straw
+    const wLen = 3.3;
+    const wc = A.clone().addScaledVector(d1, wLen / 2 - 0.25);
+    strawPiece(wc, q1, wrapGeo, wrapMat, wLen);
+    strawPiece(A.clone().addScaledVector(d1, -0.3), q1, crimpGeo, crimpMat);
+
+    // ---- realise instanced meshes
+    for (const key in parts) {
+      const list = parts[key];
+      const mesh = new THREE.InstancedMesh(GEO[key], key === 'tile' ? tileMat : brickMat, list.length);
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const col = new THREE.Color();
+      list.forEach((pt, idx) => {
+        mesh.setColorAt(idx, col.set(pt.color));
+        pt.piece.parts.push({ mesh, idx, local: pt.local });
+      });
+      mesh.instanceColor.needsUpdate = true;
+      this.pivot.add(mesh);
+      this.meshes.push(mesh);
+    }
+
+    // ---- animation parameters per piece
+    let minY = Infinity, maxY = -Infinity;
+    for (const p of pieces) if (p.group === 'body') { minY = Math.min(minY, p.home.y); maxY = Math.max(maxY, p.home.y); }
+    const lateCount = pieces.filter(p => p.group === 'late').length;
+    let lateIdx = 0;
+    for (const p of pieces) {
+      if (p.group === 'body') {
+        p.delay = (p.home.y - minY) / (maxY - minY) * ASM_SPREAD + Math.random() * 0.12;
+      } else {
+        p.delay = ASM_SPREAD + 0.12 + (p.order ?? lateIdx) / Math.max(1, lateCount) * 0.35;
+        lateIdx++;
+      }
+      p.start = p.home.clone().add(new THREE.Vector3(rand(-1.6, 1.6), -rand(5, 8), rand(-1.6, 1.6)));
+      p.startQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(-1.5, 1.5), rand(-1.5, 1.5), rand(-1.5, 1.5))).multiply(p.quat);
+      const out = p.home.clone(); out.y *= 0.35;
+      if (out.lengthSq() < 0.01) out.set(rand(-1, 1), 0, rand(-1, 1));
+      out.normalize().add(new THREE.Vector3(rand(-0.5, 0.5), rand(-0.2, 0.7), rand(-0.5, 0.5)));
+      p.vel = out.normalize().multiplyScalar(rand(5, 10));
+      p.spinAxis = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+      p.spin = rand(3, 9);
+    }
+    this.asmEnd = Math.max(...pieces.map(p => p.delay)) + ASM_DUR;
+  }
+
+  addMeshPart(piece, geo, mat, scaleY = 1) {
+    const m = new THREE.Mesh(geo, mat);
+    m.matrixAutoUpdate = false;
+    m.frustumCulled = false;
+    if (mat === wrapMat) m.renderOrder = 2;
+    this.pivot.add(m);
+    piece.parts.push({ obj: m, local: new THREE.Matrix4().makeScale(1, scaleY, 1) });
+  }
+
+  writePiece(p, pos, quat, s) {
+    _s.set(s, s, s);
+    _M.compose(pos, quat, _s);
+    for (const part of p.parts) {
+      _M2.multiplyMatrices(_M, part.local);
+      if (part.mesh) part.mesh.setMatrixAt(part.idx, _M2);
+      else { part.obj.matrix.copy(_M2); part.obj.matrixWorldNeedsUpdate = true; }
+    }
+  }
+  flush() { for (const m of this.meshes) m.instanceMatrix.needsUpdate = true; }
+  writeHome() { for (const p of this.pieces) this.writePiece(p, p.home, p.quat, 1); this.flush(); }
+
+  assemble(delay = 0) {
+    this.root.visible = true;
+    this.state = 'assembling';
+    this.t = -delay;
+    this.core.visible = false;
+    for (const p of this.pieces) this.writePiece(p, p.home, p.quat, 0);
+    this.flush();
+  }
+  breakApart() {
+    if (this.state === 'hidden') return;
+    // pieces that had not yet arrived stay hidden instead of popping in mid-burst
+    this.unplaced = this.state === 'assembling'
+      ? new Set(this.pieces.filter(p => (this.t - p.delay) <= 0)) : null;
+    this.state = 'breaking';
+    this.t = 0;
+    this.core.visible = false;
+  }
+  hide() {
+    this.state = 'hidden';
+    this.root.visible = false;
+    this.core.visible = false;
+    this.shadowMat.opacity = 0;
+    this.writeHome();
+  }
+  get presence() {
+    if (this.state === 'idle') return 1;
+    if (this.state === 'assembling') return THREE.MathUtils.clamp(this.t / this.asmEnd, 0, 1);
+    if (this.state === 'breaking') return 1 - THREE.MathUtils.clamp(this.t / (BRK_DUR * 0.6), 0, 1);
+    return 0;
+  }
+
+  update(dt, time) {
+    if (this.state === 'hidden') return;
+    // glide to slot
+    const k = 1 - Math.exp(-dt * 3.2);
+    this.root.position.lerp(this.targetPos, k);
+    let dr = this.targetRotY - this.root.rotation.y;
+    dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    this.root.rotation.y += dr * k;
+
+    const bob = Math.sin(time * 1.15 + this.phase) * 0.28;
+    this.pivot.position.y = bob;
+    this.shadowMat.opacity = this.presence * (0.5 - bob * 0.35);
+    const ss = 1 - bob * 0.12;
+    this.shadow.scale.set(W * P * 1.7 * ss, 1, D * P * 2.4 * ss);
+
+    if (this.state === 'assembling') {
+      this.t += dt;
+      if (this.t >= this.asmEnd) {
+        this.state = 'idle';
+        this.writeHome();
+        this.core.visible = true;
+        return;
+      }
+      for (const p of this.pieces) {
+        const u = (this.t - p.delay) / ASM_DUR;
+        if (u <= 0) { this.writePiece(p, p.home, p.quat, 0); continue; }
+        if (u >= 1) { this.writePiece(p, p.home, p.quat, 1); continue; }
+        const e = easeOutCubic(u), eb = easeOutBack(u);
+        _v.set(
+          p.start.x + (p.home.x - p.start.x) * e,
+          p.start.y + (p.home.y - p.start.y) * eb,
+          p.start.z + (p.home.z - p.start.z) * e);
+        _q.slerpQuaternions(p.startQ, p.quat, e);
+        this.writePiece(p, _v, _q, Math.min(1, 0.35 + u * 2));
+      }
+      this.flush();
+    } else if (this.state === 'breaking') {
+      this.t += dt;
+      const u = this.t / BRK_DUR;
+      if (u >= 1) { this.hide(); return; }
+      const tt = this.t * (1 - 0.3 * u);
+      const sc = 1 - THREE.MathUtils.smoothstep(u, 0.45, 1);
+      for (const p of this.pieces) {
+        if (this.unplaced && this.unplaced.has(p)) { this.writePiece(p, p.home, p.quat, 0); continue; }
+        _v.copy(p.home).addScaledVector(p.vel, tt);
+        _q2.setFromAxisAngle(p.spinAxis, p.spin * tt);
+        _q.multiplyQuaternions(_q2, p.quat);
+        this.writePiece(p, _v, _q, sc);
+      }
+      this.flush();
+    }
+  }
+}
+
+const cartons = FLAVOURS.map((f, i) => new Carton(f, i));
+cartons.forEach(c => c.writeHome());
+
+/* ------------------------------------------------------------------ *
+ *  Dust specks                                                        *
+ * ------------------------------------------------------------------ */
+const DUST = 180;
+const dustPos = new Float32Array(DUST * 3), dustVel = new Float32Array(DUST * 3);
+for (let i = 0; i < DUST; i++) {
+  dustPos[i * 3] = rand(-40, 40); dustPos[i * 3 + 1] = rand(-22, 26); dustPos[i * 3 + 2] = rand(-40, 30);
+  dustVel[i * 3] = rand(-0.12, 0.12); dustVel[i * 3 + 1] = rand(0.03, 0.2); dustVel[i * 3 + 2] = rand(-0.1, 0.1);
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dustTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const x = c.getContext('2d'); const g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c);
+})();
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+  size: 0.16, map: dustTex, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xc9d4ff,
+}));
+dust.frustumCulled = false;
+scene.add(dust);
+
+/* ------------------------------------------------------------------ *
+ *  Thumbnails (rendered once from the real models)                    *
+ * ------------------------------------------------------------------ */
+function makeThumbs() {
+  const tw = 112, th = 144;
+  const thumbCam = new THREE.PerspectiveCamera(30, tw / th, 0.1, 100);
+  thumbCam.position.set(9, 4.5, 21); thumbCam.lookAt(0, 0.4, 0);
+  const bg = scene.background; scene.background = null; dust.visible = false;
+  const pr = renderer.getPixelRatio();
+  renderer.setPixelRatio(1); renderer.setSize(tw, th, false);
+  renderer.setClearColor(0x000000, 0);
+  const urls = [];
+  for (const c of cartons) {
+    cartons.forEach(o => (o.root.visible = o === c));
+    c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0);
+    c.pivot.position.set(0, 0, 0); c.pivot.rotation.set(0, -0.15, 0);
+    c.core.visible = true; c.shadowMat.opacity = 0;
+    renderer.render(scene, thumbCam);
+    urls.push(renderer.domElement.toDataURL('image/png'));
+    c.root.visible = false; c.core.visible = false; c.pivot.rotation.set(0, 0, 0);
+  }
+  scene.background = bg; dust.visible = true;
+  renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
+  return urls;
+}
+
+/* ------------------------------------------------------------------ *
+ *  UI + modes                                                         *
+ * ------------------------------------------------------------------ */
+const thumbsEl = document.getElementById('thumbs');
+const nameEl = document.getElementById('name'), subEl = document.getElementById('sub'), labelEl = document.getElementById('label');
+const lineupBtn = document.getElementById('lineupBtn');
+const thumbBtns = makeThumbs().map((url, i) => {
+  const b = document.createElement('button');
+  b.title = FLAVOURS[i].name; b.setAttribute('aria-label', FLAVOURS[i].name);
+  const img = new Image(); img.src = url; img.alt = ''; b.appendChild(img);
+  b.addEventListener('click', () => select(i));
+  thumbsEl.appendChild(b);
+  return b;
+});
+
+let mode = 'single', current = 0;
+const RING_R = 12;
+let labelTimer;
+function setLabel(name, sub) {
+  labelEl.classList.add('swap');
+  clearTimeout(labelTimer);
+  labelTimer = setTimeout(() => { nameEl.textContent = name; subEl.textContent = sub; labelEl.classList.remove('swap'); }, 220);
+}
+function refreshUI() {
+  thumbBtns.forEach((b, i) => b.classList.toggle('active', mode === 'single' && i === current));
+  lineupBtn.classList.toggle('on', mode === 'lineup');
+  lineupBtn.setAttribute('aria-pressed', mode === 'lineup');
+  if (mode === 'lineup') setLabel('The Lineup', '7 flavours · drag to spin the ring');
+  else setLabel(FLAVOURS[current].name, FLAVOURS[current].sub);
+}
+
+let camGoal = null;
+function flyTo(goal) { camGoal = goal; }
+
+function centreTarget(c) {
+  c.targetPos.set(0, 0, 0);
+  c.targetRotY = -ring.rotation.y;
+}
+
+function select(i) {
+  if (mode === 'lineup') { exitLineup(i); return; }
+  if (i === current && cartons[i].state !== 'hidden' && cartons[i].state !== 'breaking') return;
+  const old = cartons[current], next = cartons[i];
+  if (old !== next) old.breakApart();
+  next.root.position.set(0, 0, 0);
+  centreTarget(next);
+  next.root.rotation.y = next.targetRotY;
+  next.pivot.rotation.y = old.pivot.rotation.y;
+  next.assemble(0.18);
+  current = i;
+  refreshUI();
+}
+
+function slot(i) {
+  const a = i / cartons.length * Math.PI * 2;
+  return { pos: new THREE.Vector3(Math.sin(a) * RING_R, 0, Math.cos(a) * RING_R), rot: a };
+}
+
+function enterLineup() {
+  mode = 'lineup';
+  cartons.forEach((c, i) => {
+    const s = slot(i);
+    c.targetPos.copy(s.pos); c.targetRotY = s.rot;
+    if (i === current && c.state !== 'hidden' && c.state !== 'breaking') return;
+    c.root.position.copy(s.pos); c.root.rotation.y = s.rot;
+    c.pivot.rotation.y = 0;
+    const order = (i - current + cartons.length) % cartons.length;
+    c.assemble(0.15 + order * 0.14);
+  });
+  flyTo(LINEUP_CAM);
+  refreshUI();
+}
+
+function exitLineup(i) {
+  mode = 'single';
+  cartons.forEach((c, j) => { if (j !== i) c.breakApart(); });
+  const c = cartons[i];
+  current = i;
+  centreTarget(c);
+  if (c.state === 'hidden' || c.state === 'breaking') { c.root.position.set(0, 0, 0); c.assemble(0.2); }
+  flyTo(SINGLE_CAM);
+  refreshUI();
+}
+
+lineupBtn.addEventListener('click', () => (mode === 'lineup' ? exitLineup(current) : enterLineup()));
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    const n = cartons.length, d = e.key === 'ArrowRight' ? 1 : -1;
+    select((current + d + n) % n);
+  } else if (e.key === 'l' || e.key === 'L') lineupBtn.click();
+});
+
+// interaction pauses the idle spin
+let interacting = false, lastInteract = -10;
+controls.addEventListener('start', () => { interacting = true; camGoal = null; });
+controls.addEventListener('end', () => { interacting = false; lastInteract = performance.now() / 1000; });
+renderer.domElement.addEventListener('wheel', () => { lastInteract = performance.now() / 1000; camGoal = null; }, { passive: true });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ------------------------------------------------------------------ *
+ *  Loop                                                               *
+ * ------------------------------------------------------------------ */
+let spinFactor = 1, last = performance.now() / 1000, time = 0;
+
+function frame() {
+  const now = performance.now() / 1000;
+  const dt = Math.min(0.05, now - last); last = now; time += dt;
+
+  const idle = !interacting && now - lastInteract > 1.4;
+  spinFactor += ((idle ? 1 : 0) - spinFactor) * (1 - Math.exp(-dt * (idle ? 1.5 : 8)));
+
+  if (camGoal) {
+    const k = 1 - Math.exp(-dt * 2.6);
+    camera.position.lerp(camGoal.pos, k);
+    controls.target.lerp(camGoal.target, k);
+    if (camera.position.distanceTo(camGoal.pos) < 0.02) camGoal = null;
+  }
+  controls.update();
+
+  if (mode === 'lineup') {
+    ring.rotation.y += dt * 0.12 * spinFactor;
+    for (const c of cartons) {
+      let a = c.pivot.rotation.y % (Math.PI * 2);
+      if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2;
+      c.pivot.rotation.y = a * Math.exp(-dt * 2.5);
+    }
+  } else {
+    const c = cartons[current];
+    c.pivot.rotation.y += dt * 0.38 * spinFactor;
+  }
+  for (const c of cartons) c.update(dt, time);
+
+  for (let i = 0; i < DUST; i++) {
+    const j = i * 3;
+    dustPos[j] += dustVel[j] * dt; dustPos[j + 1] += dustVel[j + 1] * dt; dustPos[j + 2] += dustVel[j + 2] * dt;
+    if (dustPos[j + 1] > 26) dustPos[j + 1] = -22;
+    if (dustPos[j] > 40) dustPos[j] = -40; else if (dustPos[j] < -40) dustPos[j] = 40;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// debug / verification hook
+window.vita = { cartons, select, enterLineup, exitLineup, get mode() { return mode; }, get current() { return current; },
+  renderer, camera, controls };
+
+select(0);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
